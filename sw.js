@@ -1,19 +1,36 @@
-const name='triplog-reader-v1'
-self.addEventListener('install',event=>event.waitUntil((async()=>{
+const name='triplog-reader-9217802944'
+self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(name)
- await cache.add('./index.html')
+ const r=await fetch('./index.html',{cache:'reload'})
+ if(!r.ok||!(await r.clone().text()).includes('id="reader"'))throw Error('Incomplete shell')
+ await cache.put('./index.html',r)
  await self.skipWaiting()
 })()))
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ await self.clients.claim()
+ for(const k of await caches.keys())if(k.startsWith('triplog-reader-')&&k!==name)await caches.delete(k)
+})()))
 self.addEventListener('fetch',e=>{
- if(e.request.mode!=='navigate'||new URL(e.request.url).origin!==self.location.origin)return
+ const url=new URL(e.request.url)
+ if(e.request.method!=='GET'||!url.href.startsWith(self.registration.scope))return
+ const index=['','index.html'].includes(url.pathname.slice(new URL(self.registration.scope).pathname.length))
  e.respondWith((async()=>{
  const cache=await caches.open(name)
+ return await cache.match(index?'./index.html':e.request,{ignoreSearch:true})||fetch(e.request)
+ })())
+})
+self.addEventListener('message',e=>{
+ if(e.data?.type!=='prepare')return
+ e.waitUntil((async()=>{
  try{
- const r=await fetch('./index.html',{signal:AbortSignal.timeout(3000),cache:'no-cache'})
- if(!r.ok||!(await r.clone().text()).includes('<title>Triplog'))throw Error()
- await cache.put('./index.html',r.clone())
- return r
- }catch{return await cache.match('./index.html')||Response.error()}
+ const cache=await caches.open(name)
+ const files=e.data.files.filter(x=>/^\/(fonts\/[a-z]+\.woff2|photos\/[a-z0-9-]+\.jpg|c[qd]\.webp|favicon\.svg)$/.test(x))
+ const download=async()=>{while(files.length){
+ const path='.'+files.shift()
+ if(!await cache.match(path))await cache.add(path)
+ }}
+ await Promise.all([download(),download(),download(),download()])
+ e.ports[0].postMessage(!!(await cache.match('./index.html')))
+ }catch{e.ports[0].postMessage(false)}
  })())
 })
