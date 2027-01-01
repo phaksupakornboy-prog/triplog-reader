@@ -1,4 +1,4 @@
-const name='triplog-reader-ac0d6aece5'
+const name='triplog-reader-837f3757cf'
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(name)
  const r=await fetch('./index.html',{cache:'reload'})
